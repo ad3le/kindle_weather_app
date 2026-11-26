@@ -3,7 +3,7 @@
 
 Fetches the forecast from Open-Meteo (free, no API key) and draws:
   - today's weather in the morning, at noon and in the evening
-  - tomorrow's average
+  - the day's average in a second city (Brussels)
 
 Usage:
   python generate.py                      # live data -> site/weather.png
@@ -29,6 +29,12 @@ LOCATION_NAME = "Leipzig"
 LATITUDE = 51.3397
 LONGITUDE = 12.3731
 TIMEZONE = "Europe/Berlin"
+
+# Second city, shown in the black panel at the bottom (same day as above).
+OTHER_NAME = "Brussels"
+OTHER_LATITUDE = 50.8503
+OTHER_LONGITUDE = 4.3517
+OTHER_TIMEZONE = "Europe/Brussels"
 
 # From this local hour on, the image shows the next day.
 EVENING_SWITCH_HOUR = 20
@@ -85,17 +91,7 @@ def describe(code):
 # ---- Data -----------------------------------------------------------------
 
 
-def fetch_forecast():
-    params = {
-        "latitude": LATITUDE,
-        "longitude": LONGITUDE,
-        "timezone": TIMEZONE,
-        "forecast_days": 3,
-        "wind_speed_unit": "kmh",
-        "hourly": "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
-        "daily": "temperature_2m_mean,temperature_2m_max,temperature_2m_min,"
-        "weather_code,precipitation_probability_max",
-    }
+def fetch_json(params):
     url = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(params)
     # Open-Meteo occasionally times out; try a few times before giving up.
     attempts = 5
@@ -109,6 +105,48 @@ def fetch_forecast():
             wait = 30 * attempt
             print(f"Forecast download failed ({error}); retrying in {wait} s", file=sys.stderr)
             time.sleep(wait)
+
+
+def fetch_other_city():
+    """Daily forecast for the second city."""
+    return fetch_json(
+        {
+            "latitude": OTHER_LATITUDE,
+            "longitude": OTHER_LONGITUDE,
+            "timezone": OTHER_TIMEZONE,
+            "forecast_days": 3,
+            "daily": "temperature_2m_mean,temperature_2m_max,temperature_2m_min,weather_code",
+        }
+    )
+
+
+def fetch_forecast():
+    params = {
+        "latitude": LATITUDE,
+        "longitude": LONGITUDE,
+        "timezone": TIMEZONE,
+        "forecast_days": 3,
+        "wind_speed_unit": "kmh",
+        "hourly": "temperature_2m,weather_code,precipitation_probability,wind_speed_10m",
+        "daily": "temperature_2m_mean,temperature_2m_max,temperature_2m_min,"
+        "weather_code,precipitation_probability_max",
+    }
+    return fetch_json(params)
+
+
+def sample_other_city():
+    """Made-up data for the second city, for layout testing."""
+    today = datetime.now(ZoneInfo(OTHER_TIMEZONE)).date()
+    days = [today.fromordinal(today.toordinal() + n) for n in range(3)]
+    return {
+        "daily": {
+            "time": [day.isoformat() for day in days],
+            "temperature_2m_mean": [8.2, 7.5, 6.9],
+            "temperature_2m_max": [10.4, 9.8, 8.1],
+            "temperature_2m_min": [5.9, 4.7, 3.3],
+            "weather_code": [80, 3, 61],
+        },
+    }
 
 
 def sample_forecast():
@@ -142,7 +180,7 @@ def sample_forecast():
     }
 
 
-def summarise(data, day=0):
+def summarise(data, other, day=0):
     """Pick out the values the dashboard shows.
 
     `day` is which forecast day counts as "today": 0 for today, 1 to draw
@@ -171,14 +209,21 @@ def summarise(data, day=0):
         "today_min": daily["temperature_2m_min"][day],
         "today_max": daily["temperature_2m_max"][day],
         "parts": parts,
-        "tomorrow": {
-            "date": datetime.fromisoformat(daily["time"][day + 1]),
-            "mean": daily["temperature_2m_mean"][day + 1],
-            "min": daily["temperature_2m_min"][day + 1],
-            "max": daily["temperature_2m_max"][day + 1],
-            "code": daily["weather_code"][day + 1],
-            "rain": daily["precipitation_probability_max"][day + 1],
-        },
+        "other": other_city(other, today),
+    }
+
+
+def other_city(other, date):
+    """The second city's values for `date` (an ISO date string)."""
+    daily = other["daily"]
+    i = daily["time"].index(date)
+    return {
+        "name": OTHER_NAME,
+        "date": datetime.fromisoformat(date),
+        "mean": daily["temperature_2m_mean"][i],
+        "min": daily["temperature_2m_min"][i],
+        "max": daily["temperature_2m_max"][i],
+        "code": daily["weather_code"][i],
     }
 
 
@@ -310,11 +355,11 @@ def render(summary, width, height, updated):
     d.text((width - margin, px(88)), range_line, font=load_font(px(30)), fill=BLACK, anchor="rs")
     d.line((margin, px(144), width - margin, px(144)), fill=BLACK, width=px(3))
 
-    # Space left for the three day parts and the "tomorrow" panel
+    # Space left for the three day parts and the second-city panel
     top = px(144)
     footer_h = px(44)
-    tomorrow_h = px(190)
-    rows_bottom = height - footer_h - tomorrow_h
+    panel_h = px(190)
+    rows_bottom = height - footer_h - panel_h
     row_h = (rows_bottom - top) / len(summary["parts"])
 
     for n, part in enumerate(summary["parts"]):
@@ -331,12 +376,12 @@ def render(summary, width, height, updated):
             d.line((margin, y0, width - margin, y0), fill=LIGHT, width=px(2))
 
     # Tomorrow
-    t = summary["tomorrow"]
+    t = summary["other"]
     y0 = rows_bottom
-    d.rectangle((0, y0, width, y0 + tomorrow_h), fill=BLACK)
-    mid = y0 + tomorrow_h / 2
+    d.rectangle((0, y0, width, y0 + panel_h), fill=BLACK)
+    mid = y0 + panel_h / 2
     text, icon = describe(t["code"])
-    d.text((margin, y0 + px(22)), "Tomorrow", font=load_font(px(30), bold=True), fill=WHITE)
+    d.text((margin, y0 + px(22)), t["name"], font=load_font(px(30), bold=True), fill=WHITE)
     d.text((margin, y0 + px(62)), f"{t['date']:%A}", font=load_font(px(22)), fill=LIGHT)
     d.text((margin, y0 + px(108)), "average", font=load_font(px(20)), fill=LIGHT)
     d.text((margin, y0 + px(134)), text, font=fit_font(d, text, px(22), px(190)), fill=WHITE)
@@ -372,8 +417,8 @@ def render_landscape(summary, width, height, updated):
 
     # Three columns: morning, noon, evening
     footer_h = px(36)
-    tomorrow_h = px(150)
-    band_top = height - footer_h - tomorrow_h
+    panel_h = px(150)
+    band_top = height - footer_h - panel_h
     top = px(118)
     col_w = (width - 2 * margin) / len(summary["parts"])
     step = (band_top - top) / 298  # vertical positions below assume 298 px of room
@@ -392,12 +437,12 @@ def render_landscape(summary, width, height, updated):
             d.line((x, at(20), x, at(284)), fill=LIGHT, width=px(2))
 
     # Tomorrow
-    t = summary["tomorrow"]
+    t = summary["other"]
     y0 = band_top
-    d.rectangle((0, y0, width, y0 + tomorrow_h), fill=BLACK)
-    mid = y0 + tomorrow_h / 2
+    d.rectangle((0, y0, width, y0 + panel_h), fill=BLACK)
+    mid = y0 + panel_h / 2
     text, icon = describe(t["code"])
-    d.text((margin, y0 + px(18)), "Tomorrow", font=load_font(px(30), bold=True), fill=WHITE)
+    d.text((margin, y0 + px(18)), t["name"], font=load_font(px(30), bold=True), fill=WHITE)
     d.text((margin, y0 + px(62)), f"{t['date']:%A} · average", font=load_font(px(20)), fill=LIGHT)
     d.text((margin, y0 + px(100)), text, font=fit_font(d, text, px(22), px(280)), fill=WHITE)
     r = px(56)
@@ -428,12 +473,15 @@ def main():
     parser.add_argument("--sample", action="store_true", help="use built-in sample data instead of the API")
     args = parser.parse_args()
 
-    data = sample_forecast() if args.sample else fetch_forecast()
+    if args.sample:
+        data, other = sample_forecast(), sample_other_city()
+    else:
+        data, other = fetch_forecast(), fetch_other_city()
     now = datetime.now(ZoneInfo(TIMEZONE))
     # From 20:00 Leipzig time on, draw tomorrow's report: the Kindle shows it
     # next morning, and an evening run is a safety net if the morning run is
     # late (GitHub can delay scheduled runs by hours).
-    summary = summarise(data, 1 if now.hour >= EVENING_SWITCH_HOUR else 0)
+    summary = summarise(data, other, 1 if now.hour >= EVENING_SWITCH_HOUR else 0)
     if args.orientation == "portrait":
         image = upright = render(summary, args.width, args.height, now)
     else:
