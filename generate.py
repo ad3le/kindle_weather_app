@@ -4,6 +4,7 @@
 Fetches the forecast from Open-Meteo (free, no API key) and draws:
   - today's weather in the morning, at noon and in the evening
   - the day's average in a second city (Brussels)
+All text on the image is in French.
 
 Usage:
   python generate.py                      # live data -> site/weather.png
@@ -31,7 +32,7 @@ LONGITUDE = 12.3731
 TIMEZONE = "Europe/Berlin"
 
 # Second city, shown in the black panel at the bottom (same day as above).
-OTHER_NAME = "Brussels"
+OTHER_NAME = "Bruxelles"
 OTHER_LATITUDE = 50.8503
 OTHER_LONGITUDE = 4.3517
 OTHER_TIMEZONE = "Europe/Brussels"
@@ -40,7 +41,7 @@ OTHER_TIMEZONE = "Europe/Brussels"
 EVENING_SWITCH_HOUR = 20
 
 # Hours of the day shown for today (24h clock, local time).
-DAY_PARTS = [("Morning", 8), ("Noon", 13), ("Evening", 19)]
+DAY_PARTS = [("Matin", 8), ("Midi", 13), ("Soir", 19)]
 
 BLACK, DARK, MID, LIGHT, WHITE = 0, 70, 130, 200, 255
 
@@ -53,39 +54,39 @@ FONT_DIRS = [
 # ---- Weather codes (WMO) --------------------------------------------------
 
 WMO = {
-    0: ("Clear", "sun"),
-    1: ("Mostly clear", "sun"),
-    2: ("Partly cloudy", "partly"),
-    3: ("Overcast", "cloud"),
-    45: ("Fog", "fog"),
-    48: ("Freezing fog", "fog"),
-    51: ("Light drizzle", "rain"),
-    53: ("Drizzle", "rain"),
-    55: ("Heavy drizzle", "rain"),
-    56: ("Freezing drizzle", "rain"),
-    57: ("Freezing drizzle", "rain"),
-    61: ("Light rain", "rain"),
-    63: ("Rain", "rain"),
-    65: ("Heavy rain", "rain"),
-    66: ("Freezing rain", "rain"),
-    67: ("Freezing rain", "rain"),
-    71: ("Light snow", "snow"),
-    73: ("Snow", "snow"),
-    75: ("Heavy snow", "snow"),
-    77: ("Snow grains", "snow"),
-    80: ("Light showers", "rain"),
-    81: ("Showers", "rain"),
-    82: ("Heavy showers", "rain"),
-    85: ("Snow showers", "snow"),
-    86: ("Snow showers", "snow"),
-    95: ("Thunderstorm", "thunder"),
-    96: ("Thunderstorm, hail", "thunder"),
-    99: ("Thunderstorm, hail", "thunder"),
+    0: ("Ciel dégagé", "sun"),
+    1: ("Plutôt dégagé", "sun"),
+    2: ("Partiellement nuageux", "partly"),
+    3: ("Couvert", "cloud"),
+    45: ("Brouillard", "fog"),
+    48: ("Brouillard givrant", "fog"),
+    51: ("Bruine légère", "rain"),
+    53: ("Bruine", "rain"),
+    55: ("Forte bruine", "rain"),
+    56: ("Bruine verglaçante", "rain"),
+    57: ("Bruine verglaçante", "rain"),
+    61: ("Pluie faible", "rain"),
+    63: ("Pluie", "rain"),
+    65: ("Forte pluie", "rain"),
+    66: ("Pluie verglaçante", "rain"),
+    67: ("Pluie verglaçante", "rain"),
+    71: ("Neige faible", "snow"),
+    73: ("Neige", "snow"),
+    75: ("Forte neige", "snow"),
+    77: ("Grains de neige", "snow"),
+    80: ("Averses faibles", "rain"),
+    81: ("Averses", "rain"),
+    82: ("Fortes averses", "rain"),
+    85: ("Averses de neige", "snow"),
+    86: ("Averses de neige", "snow"),
+    95: ("Orage", "thunder"),
+    96: ("Orage, grêle", "thunder"),
+    99: ("Orage, grêle", "thunder"),
 }
 
 
 def describe(code):
-    return WMO.get(int(code), ("Unknown", "cloud"))
+    return WMO.get(int(code), ("Inconnu", "cloud"))
 
 
 # ---- Data -----------------------------------------------------------------
@@ -246,6 +247,26 @@ def fit_font(d, text, size, max_width, bold=False):
     return load_font(size, bold)
 
 
+JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def weekday_fr(date):
+    return JOURS[date.weekday()]
+
+
+def date_fr(date):
+    """E.g. "Mardi 1er décembre", "Jeudi 26 novembre"."""
+    day = "1er" if date.day == 1 else str(date.day)
+    return f"{weekday_fr(date)} {day} {MOIS[date.month - 1]}"
+
+
+def hour_fr(hour, minute=None):
+    """French clock style: "8 h", or with minutes "14 h 05"."""
+    return f"{hour} h" if minute is None else f"{hour} h {minute:02d}"
+
+
 def temp_text(value):
     rounded = round(value)
     if rounded == 0:
@@ -348,7 +369,7 @@ def render(summary, width, height, updated):
     margin = px(36)
 
     # Header
-    date_line = f"{summary['today']:%A}, {summary['today'].day} {summary['today']:%B}"
+    date_line = date_fr(summary["today"])
     d.text((margin, px(88)), date_line, font=fit_font(d, date_line, px(40), px(350), bold=True), fill=BLACK, anchor="ls")
     d.text((margin, px(98)), LOCATION_NAME, font=load_font(px(24)), fill=DARK)
     range_line = f"{temp_text(summary['today_min'])} / {temp_text(summary['today_max'])}"
@@ -367,7 +388,7 @@ def render(summary, width, height, updated):
         mid = y0 + row_h / 2
         text, icon = describe(part["code"])
         d.text((margin, mid - px(32)), part["label"], font=load_font(px(26), bold=True), fill=BLACK)
-        d.text((margin, mid + px(6)), f"{part['hour']:02d}:00", font=load_font(px(22)), fill=MID)
+        d.text((margin, mid + px(6)), hour_fr(part["hour"]), font=load_font(px(22)), fill=MID)
         draw_icon(d, icon, px(218), mid, px(84))
         d.text((px(408), mid), temp_text(part["temp"]), font=load_font(px(54), bold=True), fill=BLACK, anchor="rm")
         right, room = width - margin, px(140)
@@ -382,8 +403,8 @@ def render(summary, width, height, updated):
     mid = y0 + panel_h / 2
     text, icon = describe(t["code"])
     d.text((margin, y0 + px(22)), t["name"], font=load_font(px(30), bold=True), fill=WHITE)
-    d.text((margin, y0 + px(62)), f"{t['date']:%A}", font=load_font(px(22)), fill=LIGHT)
-    d.text((margin, y0 + px(108)), "average", font=load_font(px(20)), fill=LIGHT)
+    d.text((margin, y0 + px(62)), weekday_fr(t["date"]), font=load_font(px(22)), fill=LIGHT)
+    d.text((margin, y0 + px(108)), "moyenne", font=load_font(px(20)), fill=LIGHT)
     d.text((margin, y0 + px(134)), text, font=fit_font(d, text, px(22), px(190)), fill=WHITE)
     # Icon sits on a white disc so it stays readable on the black panel.
     r = px(62)
@@ -394,7 +415,7 @@ def render(summary, width, height, updated):
     d.text((width - margin, y0 + px(134)), low_high, font=load_font(px(22)), fill=LIGHT, anchor="ra")
 
     # Footer
-    footer = f"Updated {updated:%H:%M} · open-meteo.com"
+    footer = f"Mis à jour à {hour_fr(updated.hour, updated.minute)} · open-meteo.com"
     d.text((width / 2, height - footer_h / 2), footer, font=load_font(px(18)), fill=MID, anchor="mm")
     return img
 
@@ -408,7 +429,7 @@ def render_landscape(summary, width, height, updated):
     margin = px(36)
 
     # Header
-    date_line = f"{summary['today']:%A}, {summary['today'].day} {summary['today']:%B}"
+    date_line = date_fr(summary["today"])
     d.text((margin, px(64)), date_line, font=fit_font(d, date_line, px(44), px(520), bold=True), fill=BLACK, anchor="ls")
     d.text((margin, px(78)), LOCATION_NAME, font=load_font(px(22)), fill=DARK)
     range_line = f"{temp_text(summary['today_min'])} / {temp_text(summary['today_max'])}"
@@ -428,7 +449,7 @@ def render_landscape(summary, width, height, updated):
         room = col_w - px(24)
         text, icon = describe(part["code"])
         d.text((cx, at(44)), part["label"], font=load_font(px(26), bold=True), fill=BLACK, anchor="mm")
-        d.text((cx, at(74)), f"{part['hour']:02d}:00", font=load_font(px(19)), fill=MID, anchor="mm")
+        d.text((cx, at(74)), hour_fr(part["hour"]), font=load_font(px(19)), fill=MID, anchor="mm")
         draw_icon(d, icon, cx, at(136), px(84))
         d.text((cx, at(214)), temp_text(part["temp"]), font=load_font(px(56), bold=True), fill=BLACK, anchor="mm")
         d.text((cx, at(262)), text, font=fit_font(d, text, px(21), room), fill=BLACK, anchor="mm")
@@ -443,7 +464,7 @@ def render_landscape(summary, width, height, updated):
     mid = y0 + panel_h / 2
     text, icon = describe(t["code"])
     d.text((margin, y0 + px(18)), t["name"], font=load_font(px(30), bold=True), fill=WHITE)
-    d.text((margin, y0 + px(62)), f"{t['date']:%A} · average", font=load_font(px(20)), fill=LIGHT)
+    d.text((margin, y0 + px(62)), f"{weekday_fr(t['date'])} · moyenne", font=load_font(px(20)), fill=LIGHT)
     d.text((margin, y0 + px(100)), text, font=fit_font(d, text, px(22), px(280)), fill=WHITE)
     r = px(56)
     d.ellipse((width / 2 - r, mid - r, width / 2 + r, mid + r), fill=WHITE)
@@ -453,7 +474,7 @@ def render_landscape(summary, width, height, updated):
     d.text((width - margin, y0 + px(100)), detail, font=load_font(px(21)), fill=LIGHT, anchor="ra")
 
     # Footer
-    footer = f"Updated {updated:%H:%M} · open-meteo.com"
+    footer = f"Mis à jour à {hour_fr(updated.hour, updated.minute)} · open-meteo.com"
     d.text((width / 2, height - footer_h / 2), footer, font=load_font(px(16)), fill=MID, anchor="mm")
     return img
 

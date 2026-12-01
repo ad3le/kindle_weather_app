@@ -3,7 +3,7 @@
 A daily weather report for Leipzig, drawn as an image for an old Kindle's e-ink screen.
 
 It shows today's weather in the morning (08:00), at noon (13:00) and in the evening (19:00),
-plus the day's average in Brussels.
+plus the day's average in Brussels. All text on the display is in French.
 
 ## How it works
 
