@@ -247,7 +247,7 @@ def fit_font(d, text, size, max_width, bold=False):
     return load_font(size, bold)
 
 
-JOURS = ["Elethnin", "Etleth", "Elereb3a", "Elkhmis", "Ejem3a", "Essebet", "Ela7ad"]
+JOURS = ["Elethnin", "Etletha", "Elereb3a", "Elkhmis", "Ejem3a", "Essebet", "Ela7ad"]
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
         "août", "septembre", "octobre", "novembre", "décembre"]
 
